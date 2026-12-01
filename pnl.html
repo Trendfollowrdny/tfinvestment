@@ -572,6 +572,14 @@ function migrate(s,seed){
   return s;
 }
 function loadBook(){
+  // ?reseed=1 throws the saved book away and rebuilds from the seed — the way
+  // out when a browser's stored copy is older than the data it should show.
+  try{
+    if(new URLSearchParams(location.search).get('reseed')==='1'){
+      localStorage.removeItem(LS);
+      const s=seedBook();localStorage.setItem(LS,JSON.stringify(s));return s;
+    }
+  }catch(e){}
   try{
     const s=JSON.parse(localStorage.getItem(LS));
     if(s&&s.inv&&s.inv.KWON)return migrate(s,seedBook());
@@ -1020,6 +1028,7 @@ function renderKrw(){
   const b=bookStats(cfg);
   $('endFx').value=cfg.endFx||'';
   $('fxAsOf').textContent='as of '+b.to;
+  $('buildTag').textContent=BUILD+'  ·  '+book.active+' thru '+b.to;
   const set=(id,txt,c)=>{const e=$(id);e.textContent=txt;if(c)e.style.color=c;};
   // conversions are listed here too, so they stay visible when the input
   // panels are collapsed
