@@ -471,7 +471,7 @@ const LS='tfPnlReportV3';
 const NAMES=['KWON','CHOI','RYU','KIM'];
 /* Bump whenever the seed gains periods, contributions or a new month-end FX,
    so books already saved in a browser pick the additions up. */
-const SEED_VER=4;
+const SEED_VER=5;
 const BUILD='2026-12-01 · data thru 2026-11-30';
 const C={tx:'#EAECEF',tx2b:'#848E9C',tx2:'#848E9C',grid:'#2B3139',yl:'#FCD535',gr:'#2EBD85',rd:'#F6465D',bl:'#4A90D9'};
 
@@ -545,11 +545,25 @@ function seedBook(){
     endFx:1372, scope:'all', winDays:0, hide:true};
   return {seedVer:SEED_VER, active:'KWON', allocInv:'KWON', allocShare:5, inv:inv};
 }
+/* A period is the same period when it covers the same dates, whatever its id.
+   Books written before periods had fixed ids carry random ones, so matching on
+   id alone made every seeded period look new and append a duplicate. */
+const pkey=p=>p.from+'~'+p.to;
+function dedupe(c){
+  const seen={},out=[];
+  (c.periods||[]).forEach(p=>{const k=pkey(p);if(seen[k])return;seen[k]=1;out.push(p);});
+  const cseen={},cout=[];
+  (c.contribs||[]).forEach(x=>{const k=x.date+'~'+x.krw;if(cseen[k])return;cseen[k]=1;cout.push(x);});
+  const n=((c.periods||[]).length-out.length)+((c.contribs||[]).length-cout.length);
+  if(n){c.periods=out;c.contribs=cout;}
+  return n;
+}
 /* Books saved before a seed changed are kept as-is; only what is missing
    is filled in, so edits made on this browser survive an update. */
 function migrate(s,seed){
   let touched=false;
   const fresh=(s.seedVer||0)<SEED_VER;
+  Object.keys(s.inv).forEach(k=>{ if(dedupe(s.inv[k]))touched=true; });
   Object.keys(seed.inv).forEach(k=>{
     if(!s.inv[k]){s.inv[k]=seed.inv[k];touched=true;return;}
     const c=s.inv[k], sc=seed.inv[k];
@@ -561,8 +575,9 @@ function migrate(s,seed){
     });
     if(!c.periods||!c.periods.length){c.periods=sc.periods;touched=true;return;}
     (sc.periods||[]).forEach(sp=>{
-      const p=c.periods.find(x=>x.id===sp.id);
+      const p=c.periods.find(x=>x.id===sp.id)||c.periods.find(x=>pkey(x)===pkey(sp));
       if(!p){c.periods.push(sp);touched=true;return;}                     // later months
+      if(p.id!==sp.id){p.id=sp.id;touched=true;}            // adopt the fixed id
       if(sp.tfrom&&p.tfrom===undefined){p.tfrom=sp.tfrom;touched=true;}
     });
   });
