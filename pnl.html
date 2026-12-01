@@ -455,6 +455,9 @@ table.pt tr.tot td{font-weight:600;border-top:1px solid var(--bd);border-bottom:
 const $=id=>document.getElementById(id);
 const LS='tfPnlReportV3';
 const NAMES=['KWON','CHOI','RYU','KIM'];
+/* Bump whenever the seed gains periods, contributions or a new month-end FX,
+   so books already saved in a browser pick the additions up. */
+const SEED_VER=4;
 const C={tx:'#EAECEF',tx2b:'#848E9C',tx2:'#848E9C',grid:'#2B3139',yl:'#FCD535',gr:'#2EBD85',rd:'#F6465D',bl:'#4A90D9'};
 
 const pad=n=>String(n).padStart(2,'0');
@@ -487,50 +490,69 @@ function seedBook(){
     periods:[
       mkPeriod('fund-1','2026-07-09','2026-07-31',669971.86,720218.86,62800.00,12553.00,4,75,7),
       mkPeriod('fund-2','2026-08-01','2026-08-31',720218.86,798002.50,77783.64,0,2,100,42),
-      Object.assign(mkPeriod('fund-3','2026-09-01','2026-10-31',798002.50,1235167.97,68976.96,0,3,100,91),{tfrom:'2026-10-01'})
+      Object.assign(mkPeriod('fund-3','2026-09-01','2026-10-31',798002.50,1235167.97,68976.96,0,3,100,91),{tfrom:'2026-10-01'}),
+      mkPeriod('fund-4','2026-11-01','2026-11-30',1235167.97,1315453.89,114694.17,34408.25,6,66.67,104)
     ],
-    endFx:1347, scope:'all', winDays:0, hide:true};
+    endFx:1372, scope:'all', winDays:0, hide:true};
   // ---- KWON : original book, topped up 2026-10-13 ----
   inv.KWON={
     contribs:[newContrib('2026-07-09',50000000,1492.60), newContrib('2026-10-13',25000000,1358.00)],
     periods:[
       mkPeriod('kwon-1','2026-07-09','2026-07-31',33498.59,36010.94,3140.00,627.65,4,75,7),
       mkPeriod('kwon-2','2026-08-01','2026-08-31',36010.94,39900.12,3889.18,0,2,100,42),
-      Object.assign(mkPeriod('kwon-3','2026-09-01','2026-10-31',39900.12,61758.40,3448.85,0,3,100,91),{tfrom:'2026-10-01'})
+      Object.assign(mkPeriod('kwon-3','2026-09-01','2026-10-31',39900.12,61758.40,3448.85,0,3,100,91),{tfrom:'2026-10-01'}),
+      mkPeriod('kwon-4','2026-11-01','2026-11-30',61758.40,65772.70,5734.71,1720.41,6,66.67,104)
     ],
-    endFx:1347, scope:'all', winDays:0, hide:true};
+    endFx:1372, scope:'all', winDays:0, hide:true};
   // ---- CHOI ----
   inv.CHOI={
     contribs:[newContrib('2026-09-10',50000000,1362.00)],
-    periods:[mkPeriod('choi-1','2026-09-10','2026-10-31',36710.72,42400.88,5690.16,0,3,100,23)],
-    endFx:1347, scope:'all', winDays:0, hide:true};
+    periods:[
+      mkPeriod('choi-1','2026-09-10','2026-10-31',36710.72,42400.88,5690.16,0,3,100,23),
+      mkPeriod('choi-2','2026-11-01','2026-11-30',42400.88,45156.94,3937.23,1181.17,6,66.67,118)
+    ],
+    endFx:1372, scope:'all', winDays:0, hide:true};
   // ---- RYU ----
   inv.RYU={
     contribs:[newContrib('2026-07-25',20000000,1465.85), newContrib('2026-08-23',5000000,1372.00)],
-    periods:[mkPeriod('ryu-1','2026-07-25','2026-10-31',13643.96,20469.32,3181.04,0,5,100,55)],
-    endFx:1347, scope:'all', winDays:0, hide:true};
+    periods:[
+      mkPeriod('ryu-1','2026-07-25','2026-10-31',13643.96,20469.32,3181.04,0,5,100,55),
+      mkPeriod('ryu-2','2026-11-01','2026-11-30',20469.32,21799.83,1900.73,570.22,6,66.67,133)
+    ],
+    endFx:1372, scope:'all', winDays:0, hide:true};
   // ---- KIM ----
   inv.KIM={
-    contribs:[newContrib('2026-10-07',1000000,1362.00)],
-    periods:[mkPeriod('kim-1','2026-10-07','2026-10-31',734.21,773.13,38.91,0,1,100,12)],
-    endFx:1347, scope:'all', winDays:0, hide:true};
-  return {active:'KWON', allocInv:'KWON', allocShare:5, inv:inv};
+    contribs:[newContrib('2026-10-07',1000000,1362.00), newContrib('2026-11-21',2000000,1372.00)],
+    periods:[
+      mkPeriod('kim-1','2026-10-07','2026-10-31',734.21,773.13,38.91,0,1,100,12),
+      mkPeriod('kim-2','2026-11-01','2026-11-30',773.13,2375.87,207.16,62.15,6,66.67,147)
+    ],
+    endFx:1372, scope:'all', winDays:0, hide:true};
+  return {seedVer:SEED_VER, active:'KWON', allocInv:'KWON', allocShare:5, inv:inv};
 }
 /* Books saved before a seed changed are kept as-is; only what is missing
    is filled in, so edits made on this browser survive an update. */
 function migrate(s,seed){
   let touched=false;
+  const fresh=(s.seedVer||0)<SEED_VER;
   Object.keys(seed.inv).forEach(k=>{
     if(!s.inv[k]){s.inv[k]=seed.inv[k];touched=true;return;}
     const c=s.inv[k], sc=seed.inv[k];
     if(c.endFx==null){c.endFx=sc.endFx;touched=true;}
+    else if(fresh&&c.endFx!==sc.endFx){c.endFx=sc.endFx;touched=true;}   // new month-end FX
     if(!c.contribs||!c.contribs.length){c.contribs=sc.contribs;touched=true;}
+    else (sc.contribs||[]).forEach(x=>{                                   // later conversions
+      if(!c.contribs.some(y=>y.date===x.date)){c.contribs.push(x);touched=true;}
+    });
+    if(!c.periods||!c.periods.length){c.periods=sc.periods;touched=true;return;}
     (sc.periods||[]).forEach(sp=>{
-      const p=(c.periods||[]).find(x=>x.id===sp.id);
-      if(p&&sp.tfrom&&p.tfrom===undefined){p.tfrom=sp.tfrom;touched=true;}
+      const p=c.periods.find(x=>x.id===sp.id);
+      if(!p){c.periods.push(sp);touched=true;return;}                     // later months
+      if(sp.tfrom&&p.tfrom===undefined){p.tfrom=sp.tfrom;touched=true;}
     });
   });
   if(s.allocShare==null){s.allocShare=seed.allocShare;s.allocInv=seed.allocInv;touched=true;}
+  if(fresh){s.seedVer=SEED_VER;touched=true;}
   if(touched)localStorage.setItem(LS,JSON.stringify(s));
   return s;
 }
