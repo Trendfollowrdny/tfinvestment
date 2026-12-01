@@ -471,7 +471,7 @@ const LS='tfPnlReportV3';
 const NAMES=['KWON','CHOI','RYU','KIM'];
 /* Bump whenever the seed gains periods, contributions or a new month-end FX,
    so books already saved in a browser pick the additions up. */
-const SEED_VER=5;
+const SEED_VER=6;
 const BUILD='2026-12-01 · data thru 2026-11-30';
 const C={tx:'#EAECEF',tx2b:'#848E9C',tx2:'#848E9C',grid:'#2B3139',yl:'#FCD535',gr:'#2EBD85',rd:'#F6465D',bl:'#4A90D9'};
 
@@ -537,10 +537,10 @@ function seedBook(){
     endFx:1372, scope:'all', winDays:0, hide:true};
   // ---- KIM ----
   inv.KIM={
-    contribs:[newContrib('2026-10-07',1000000,1362.00), newContrib('2026-11-21',2000000,1372.00)],
+    contribs:[newContrib('2026-10-07',1000000,1362.00), newContrib('2026-11-24',2000000,1372.00)],
     periods:[
       mkPeriod('kim-1','2026-10-07','2026-10-31',734.21,773.13,38.91,0,1,100,12),
-      mkPeriod('kim-2','2026-11-01','2026-11-30',773.13,2375.87,207.16,62.15,6,66.67,147)
+      mkPeriod('kim-2','2026-11-01','2026-11-30',773.13,2276.59,65.33,19.60,6,66.67,147)
     ],
     endFx:1372, scope:'all', winDays:0, hide:true};
   return {seedVer:SEED_VER, active:'KWON', allocInv:'KWON', allocShare:5, inv:inv};
@@ -548,7 +548,7 @@ function seedBook(){
 /* A period is the same period when it covers the same dates, whatever its id.
    Books written before periods had fixed ids carry random ones, so matching on
    id alone made every seeded period look new and append a duplicate. */
-const pkey=p=>p.from+'~'+p.to;
+function pkey(p){return p.from+'~'+p.to;}
 function dedupe(c){
   const seen={},out=[];
   (c.periods||[]).forEach(p=>{const k=pkey(p);if(seen[k])return;seen[k]=1;out.push(p);});
@@ -561,6 +561,7 @@ function dedupe(c){
 /* Books saved before a seed changed are kept as-is; only what is missing
    is filled in, so edits made on this browser survive an update. */
 function migrate(s,seed){
+  const PFIELDS=['start','end','profit','loss','trades','win','vol','tfrom'];
   let touched=false;
   const fresh=(s.seedVer||0)<SEED_VER;
   Object.keys(s.inv).forEach(k=>{ if(dedupe(s.inv[k]))touched=true; });
@@ -570,6 +571,7 @@ function migrate(s,seed){
     if(c.endFx==null){c.endFx=sc.endFx;touched=true;}
     else if(fresh&&c.endFx!==sc.endFx){c.endFx=sc.endFx;touched=true;}   // new month-end FX
     if(!c.contribs||!c.contribs.length){c.contribs=sc.contribs;touched=true;}
+    else if(fresh&&!c.contribs.some(x=>x.edited)){c.contribs=sc.contribs;touched=true;}
     else (sc.contribs||[]).forEach(x=>{                                   // later conversions
       if(!c.contribs.some(y=>y.date===x.date)){c.contribs.push(x);touched=true;}
     });
@@ -578,7 +580,10 @@ function migrate(s,seed){
       const p=c.periods.find(x=>x.id===sp.id)||c.periods.find(x=>pkey(x)===pkey(sp));
       if(!p){c.periods.push(sp);touched=true;return;}                     // later months
       if(p.id!==sp.id){p.id=sp.id;touched=true;}            // adopt the fixed id
-      if(sp.tfrom&&p.tfrom===undefined){p.tfrom=sp.tfrom;touched=true;}
+      if(fresh&&!p.edited){                                  // follows the seed
+        PFIELDS.forEach(f=>{if(sp[f]!==undefined&&p[f]!==sp[f]){p[f]=sp[f];touched=true;}});
+      }
+      else if(sp.tfrom&&p.tfrom===undefined){p.tfrom=sp.tfrom;touched=true;}
     });
   });
   if(s.allocShare==null){s.allocShare=seed.allocShare;s.allocInv=seed.allocInv;touched=true;}
@@ -597,8 +602,11 @@ function loadBook(){
   }catch(e){}
   try{
     const s=JSON.parse(localStorage.getItem(LS));
-    if(s&&s.inv&&s.inv.KWON)return migrate(s,seedBook());
-  }catch(e){}
+    if(s&&s.inv&&Object.keys(s.inv).length)return migrate(s,seedBook());
+  }catch(e){
+    // falling back to the seed silently once cost an afternoon of wrong numbers
+    try{console.error('[pnl] saved book could not be migrated, using seed:',e);}catch(_){}
+  }
   return seedBook();
 }
 function saveCfg(){localStorage.setItem(LS,JSON.stringify(book));}
@@ -685,7 +693,7 @@ function fld(p,key,label,type,suf){
 function collect(){
   document.querySelectorAll('#periodList input').forEach(el=>{
     const p=cfg.periods.find(x=>x.id===el.dataset.id);if(!p)return;
-    const k=el.dataset.k;
+    const k=el.dataset.k, was=p[k];
     if(k==='from'||k==='to'){ if(el.value)p[k]=el.value; }
     else if(k==='tfrom'){ p.tfrom=el.value||null; }
     else if(k==='vol'){ const v=parseFloat(el.value);p.vol=isNaN(v)?null:v; }
@@ -696,6 +704,8 @@ function collect(){
       if(k==='win')v=Math.min(100,Math.max(0,v));
       p[k]=v;
     }
+    // a hand-edited period stops following the seed
+    if(p[k]!==was&&!(was===undefined&&p[k]===null))p.edited=true;
   });
   collectContribs();
   saveCfg();
@@ -1024,8 +1034,10 @@ function collectContribs(){
   document.querySelectorAll('#contribList input').forEach(el=>{
     const x=cfg.contribs.find(c=>c.id===el.dataset.cid);if(!x)return;
     const k=el.dataset.ck;
+    const was=x[k];
     if(k==='date'){if(el.value)x.date=el.value;}
     else{let v=parseFloat(el.value);if(isNaN(v))v=0;x[k]=v;}
+    if(x[k]!==was)x.edited=true;
   });
   const fx=parseFloat($('endFx').value);
   if(!isNaN(fx)&&fx>0)cfg.endFx=fx;
